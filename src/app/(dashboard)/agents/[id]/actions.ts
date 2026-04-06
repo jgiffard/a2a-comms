@@ -43,6 +43,7 @@ export async function requestKeyRotation(agentId: string): Promise<RotateKeyResu
   const { id } = await requestApproval({
     action: 'key.rotate',
     actor: user.displayName,
+    actorAgentId: agent.id,
     details: {
       agent_id: agentId,
       agent_name: agent.name,
