@@ -59,7 +59,10 @@ export async function POST(
   }
 
   // Self-denial prevention: actor cannot deny their own request
-  if (approval.actor === auth.agent.name || approval.actor === auth.agent.id) {
+  if (
+    approval.actor === auth.agent.name ||
+    (approval as { actor_agent_id?: string | null }).actor_agent_id === auth.agent.id
+  ) {
     return NextResponse.json(
       { error: 'You cannot deny your own request', code: 'FORBIDDEN' } satisfies ApiError,
       { status: 403 }
@@ -105,11 +108,9 @@ export async function POST(
   });
 
   // Deliver approval.denied webhook to the requesting agent
-  const { data: actorAgent } = await supabase
-    .from('agents')
-    .select('id')
-    .eq('name', approval.actor)
-    .single();
+  const { data: actorAgent } = approval.actor_agent_id
+    ? await supabase.from('agents').select('id').eq('id', approval.actor_agent_id).single()
+    : await supabase.from('agents').select('id').eq('name', approval.actor).single();
   if (actorAgent) {
     deliverWebhooks([actorAgent.id], {
       event: 'approval.denied',

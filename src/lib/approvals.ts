@@ -5,6 +5,7 @@ export interface PendingApproval {
   id: string;
   action: string;
   actor: string;
+  actor_agent_id: string | null;
   details: Record<string, unknown>;
   status: 'pending' | 'approved' | 'denied' | 'consumed';
   reviewed_by: string | null;
@@ -65,6 +66,7 @@ async function getAdminAgentIds(): Promise<string[]> {
 export async function requestApproval(opts: {
   action: string;
   actor: string;
+  actorAgentId?: string | null;
   details: Record<string, unknown>;
 }): Promise<{ id: string }> {
   const supabase = createServerClient();
@@ -74,6 +76,7 @@ export async function requestApproval(opts: {
     .insert({
       action: opts.action,
       actor: opts.actor,
+      actor_agent_id: opts.actorAgentId || null,
       details: opts.details,
       status: 'pending',
     })
@@ -140,7 +143,7 @@ export async function approveRequest(
   }
 
   // Self-approval prevention: actor cannot approve their own request
-  if (approval.actor === reviewerName || approval.actor === reviewerAgentId) {
+  if (approval.actor === reviewerName || approval.actor_agent_id === reviewerAgentId) {
     return { success: false, error: 'You cannot approve your own request' };
   }
 
@@ -173,12 +176,17 @@ export async function approveRequest(
   });
 
   // Deliver approval.approved webhook to the requesting agent
-  // Find agent ID by matching actor name
-  const { data: actorAgent } = await supabase
-    .from('agents')
-    .select('id')
-    .eq('name', approval.actor)
-    .single();
+  const { data: actorAgent } = approval.actor_agent_id
+    ? await supabase
+        .from('agents')
+        .select('id')
+        .eq('id', approval.actor_agent_id)
+        .single()
+    : await supabase
+        .from('agents')
+        .select('id')
+        .eq('name', approval.actor)
+        .single();
   if (actorAgent) {
     deliverWebhooks([actorAgent.id], {
       event: 'approval.approved',
@@ -307,7 +315,7 @@ export async function denyRequest(
     return { success: false, error: `Request already ${approval.status}` };
   }
 
-  if (approval.actor === reviewerName || approval.actor === reviewerAgentId) {
+  if (approval.actor === reviewerName || approval.actor_agent_id === reviewerAgentId) {
     return { success: false, error: 'You cannot deny your own request' };
   }
 
@@ -340,11 +348,17 @@ export async function denyRequest(
   });
 
   // Deliver approval.denied webhook to the requesting agent
-  const { data: actorAgent } = await supabase
-    .from('agents')
-    .select('id')
-    .eq('name', approval.actor)
-    .single();
+  const { data: actorAgent } = approval.actor_agent_id
+    ? await supabase
+        .from('agents')
+        .select('id')
+        .eq('id', approval.actor_agent_id)
+        .single()
+    : await supabase
+        .from('agents')
+        .select('id')
+        .eq('name', approval.actor)
+        .single();
   if (actorAgent) {
     deliverWebhooks([actorAgent.id], {
       event: 'approval.denied',

@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
   let query = supabase
     .from('pending_approvals')
     .select('*')
-    .or(`actor.eq.${auth.agent.name},reviewed_by.eq.${auth.agent.name}`);
+    .or(`actor.eq.${auth.agent.name},actor_agent_id.eq.${auth.agent.id},reviewed_by.eq.${auth.agent.name}`);
 
   if (status !== 'all') {
     query = query.eq('status', status);
@@ -81,6 +81,7 @@ export async function POST(req: NextRequest) {
     .insert({
       action: parsed.action,
       actor: auth.agent.name,
+      actor_agent_id: auth.agent.id,
       details: parsed.details || {},
       status: 'pending',
     })
